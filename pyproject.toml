@@ -75,6 +75,13 @@ dev = [
     "flask",
     "jinja2",
 ]
+physics = [ # export_usd(physics=True) and examples/indoor_robotics
+    "cuacd==0.1.0; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'win32' and platform_machine == 'AMD64')", # convex decomposition on the GPU
+    "coacd==1.0.14", # and on the CPU
+    "fast-simplification==0.2.0",
+    "newton[sim]==1.8.0", # brings the mujoco and mujoco-warp it was built for
+    "newton-usd-schemas>=0.6.0",
+]
 sim = [
     "infinigen[infinigen1]", # sim exporters live in v1
     "mujoco",

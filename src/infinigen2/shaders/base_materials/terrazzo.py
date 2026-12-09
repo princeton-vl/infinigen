@@ -23,6 +23,23 @@ __all__ = [
 ]
 
 
+@pf.nodes.node_function
+def terrazzo_surface(
+    chip_mask: t.SocketOrVal[float],
+    binder: pf.ProcNode[pf.Shader],
+    chips: pf.ProcNode[pf.Shader],
+) -> pf.ProcNode[pf.Shader]:
+    """Binder where the mask is 0, chips where it is 1. Kept as a node function because
+    the physics export classifies the material by this node group."""
+    return pf.nodes.shader.mix_shader(factor=chip_mask, a=binder, b=chips)
+
+
+def _material(surface):
+    return pf.Material(
+        surface=surface, displacement=pf.nodes.math.constant((0.0, 0.0, 0.0))
+    )
+
+
 def terrazzo_multicolor_node(
     vector: t.ProcNode[pf.Vector],
     large_chip_scale: t.SocketOrVal[float] = 16.0,
@@ -232,12 +249,7 @@ def terrazzo_multicolor_node(
         subsurface_anisotropy=0.0,
     )
 
-    mix_shader = pf.nodes.shader.mix_shader(
-        factor=factor.astype(dtype=float),
-        a=result_1,
-        b=result,
-    )
-    return mix_shader
+    return terrazzo_surface(factor.astype(dtype=float), result_1, result)
 
 
 def terrazzo_monocolor_node(
@@ -400,12 +412,7 @@ def terrazzo_monocolor_node(
         subsurface_anisotropy=0.0,
     )
 
-    mix_shader = pf.nodes.shader.mix_shader(
-        factor=factor.astype(dtype=float),
-        a=result_1,
-        b=result,
-    )
-    return mix_shader
+    return terrazzo_surface(factor.astype(dtype=float), result_1, result)
 
 
 def terrazzo_multicolor(vector):
@@ -414,10 +421,7 @@ def terrazzo_multicolor(vector):
     terrazzo_result = terrazzo_multicolor_node(
         vector, medium_chip_scale=40.0, small_chip_scale=124.0
     )
-    return pf.Material(
-        surface=terrazzo_result,
-        displacement=pf.nodes.math.constant((0.0, 0.0, 0.0)),
-    )
+    return _material(terrazzo_result)
 
 
 def terrazzo_monocolor(vector):
@@ -426,10 +430,7 @@ def terrazzo_monocolor(vector):
     terrazzo_001_result = terrazzo_monocolor_node(
         vector, large_chip_scale=23.4, medium_chip_scale=37.8, small_chip_scale=11.2
     )
-    return pf.Material(
-        surface=terrazzo_001_result,
-        displacement=pf.nodes.math.constant((0.0, 0.0, 0.0)),
-    )
+    return _material(terrazzo_001_result)
 
 
 # Generate color palettes for multicolor terrazzo
@@ -634,10 +635,7 @@ def terrazzo_multicolor_rand(
         concrete_base_color=concrete_base_color,
     )
 
-    return pf.Material(
-        surface=terrazzo_result,
-        displacement=pf.nodes.math.constant((0.0, 0.0, 0.0)),
-    )
+    return _material(terrazzo_result)
 
 
 def terrazzo_black_multicolor_rand(
@@ -805,10 +803,7 @@ def terrazzo_monocolor_rand(
         large_chip_color=large_chip_color,
     )
 
-    return pf.Material(
-        surface=terrazzo_result,
-        displacement=pf.nodes.math.constant((0.0, 0.0, 0.0)),
-    )
+    return _material(terrazzo_result)
 
 
 def terrazzo_black_monocolor_rand(

@@ -30,6 +30,8 @@ Scene export
 
 .. autofunction:: infinigen2.exporters.usd.export_usd
 
+.. autofunction:: infinigen2.exporters.usd.export_usd_physics
+
 .. autofunction:: infinigen2.exporters.usd.export_fbx
 
 .. autofunction:: infinigen2.exporters.usd.export_obj

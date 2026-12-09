@@ -7,12 +7,13 @@
 import hashlib
 import itertools
 import logging
+from dataclasses import astuple
 from pathlib import Path
 
 import bpy
 import numpy as np
 
-from infinigen2.exporters.usd import bake
+from infinigen2.exporters.usd import bake, physical_materials
 from infinigen2.exporters.usd.material_properties import PROTOTYPE_PROP
 from infinigen2.exporters.usd.nodetree import depends_on_object
 from infinigen2.exporters.usd.scene_copy import WORKING_COPIES
@@ -48,9 +49,11 @@ def _instance_placements(instances: dict) -> tuple[list, dict]:
     for i, (source, placed) in enumerate(instances.items()):
         source[PROTOTYPE_PROP] = str(i)
         prototypes.setdefault(source.data.as_pointer(), str(i))
-        for name, matrix in placed:
+        for name, matrix, props in placed:
             index = counts[name] = counts.get(name, -1) + 1
-            placements.append(Placement(str(i), f"{name}_{index}", np.array(matrix).T))
+            placements.append(
+                Placement(str(i), f"{name}_{index}", np.array(matrix).T, props)
+            )
     return placements, prototypes
 
 
@@ -97,6 +100,18 @@ def _take_original_names(originals: list, obj: bpy.types.Object, names: dict) ->
             names[mat] = mat.name
             mat.name = f"{mat.name}__export_original"
         slot.material.name = names.get(mat, mat.name)
+
+
+def _set_physical_materials(
+    originals: list, obj: bpy.types.Object, physical_material
+) -> None:
+    slots = obj.material_slots[: len(originals)]
+    for mat, slot in zip(originals, slots, strict=True):
+        if slot.material is None or slot.material is mat:
+            continue
+        properties = physical_material(mat)
+        if properties is not None:
+            slot.material[physical_materials.PROP] = list(astuple(properties))
 
 
 def _mark_ray_tricks(obj: bpy.types.Object, mode: str | None) -> None:
@@ -152,7 +167,13 @@ def _share_key(obj, digests, dependent, settings=None):
 
 
 def bake_all(
-    copies, textures: Path, settings, names: dict, ray_primvars: bool, rtx: bool
+    copies,
+    textures: Path,
+    settings,
+    names: dict,
+    ray_primvars: bool,
+    rtx: bool,
+    physical_material=None,
 ):
     owners, shares, keys, meshes = [], {}, {}, set()
     digests, dependent = {}, {}
@@ -173,6 +194,8 @@ def bake_all(
     ]
     bake.bake_objects(owners, textures, settings, rtx=rtx)
     for copy, mode, originals in before:
+        if physical_material is not None:
+            _set_physical_materials(originals, copy, physical_material)
         _take_original_names(originals, copy, names)
         if ray_primvars:
             _mark_ray_tricks(copy, mode)

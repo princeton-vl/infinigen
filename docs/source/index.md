@@ -7,6 +7,7 @@
 
 Getting Started <self>
 Command Line Interface <cli>
+Sim-ready Scenes <SimReady>
 api/infinigen2
 procfunc <https://procfunc.readthedocs.io>
 Example Projects <ExampleProjects>

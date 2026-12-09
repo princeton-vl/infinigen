@@ -56,6 +56,10 @@
     "name": "infinigen2.exporters.usd.export_usd"
   },
   {
+    "category": "Exporter",
+    "name": "infinigen2.exporters.usd.export_usd_physics"
+  },
+  {
     "category": "Material",
     "name": "infinigen2.shaders.composites.bricks.bricks_rand",
     "integration_test_string": "bricks_rand material_plane_uv render_cycles",
