@@ -17,6 +17,7 @@ from infinigen2 import GENERATORS_MANIFEST, context
 from infinigen2.exporters.render_error_check import (
     SHADER_NODE_COUNT_FAIL,
     AdaptiveSamplingError,
+    CyclesDeviceError,
     CyclesShaderError,
     DegenerateGeometryError,
     DisplacementCoordError,
@@ -725,6 +726,16 @@ def test_cycles_shader_severity(caplog):
     _assert_severity_modes(
         "cycles_shader", _emit_cycles_error, CyclesShaderError, caplog
     )
+
+
+def test_cycles_device_errors_are_not_silent(capfd):
+    with context.override_globals(error_mode_cycles_shader="ignore"):
+        with pytest.raises(CyclesDeviceError, match="out of GPU memory"):
+            with detect_cycles_errors(replay=False):
+                os.write(2, b"System is out of GPU memory\n")
+    with detect_cycles_errors():
+        os.write(1, b"Fra:1 Mem:12M | Synchronizing object | cube\n")
+    assert "Synchronizing object" in capfd.readouterr().out
 
 
 def _normal_map_material():

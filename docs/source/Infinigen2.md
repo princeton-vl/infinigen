@@ -76,6 +76,23 @@ You can use `uv run infinigen <generator1> <generator2> ...` to execute a list o
 </figure>
 </div>
 
+### Exporting
+
+Export generated objects to USD (or FBX / OBJ) with every material baked to textures:
+```bash
+uv run infinigen bricks_rand material_sphere export_usd
+```
+
+From Python, `export_usd` exports the given objects, lights, and cameras, or the whole scene if `objects` is omitted. The scene's world is exported as a dome light unless you pass `environment=False`. Set `target` to `"rtx"` (default, for OVRTX, Omniverse, and Isaac Sim) or `"usd_general"` (standard UsdLux):
+```python
+from infinigen2.exporters.usd import export_usd
+
+export_usd(output_folder="outputs/export")  # the whole scene
+export_usd(objects=[table, chair], output_folder="outputs/furniture", target="usd_general")
+```
+
+To reopen an exported USD in Blender with materials and lights restored, use `import_usd` instead of File > Import.
+
 ### Other examples
 
 Run a render with ground truth annotations:

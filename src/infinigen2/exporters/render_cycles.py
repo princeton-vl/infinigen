@@ -14,6 +14,7 @@ import enum
 import json
 import logging
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 import bpy
@@ -162,6 +163,29 @@ def configure_cycles_devices(
         d.use = True
 
     return use_devices
+
+
+@contextmanager
+def preserved_cycles_devices():
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    cycles = bpy.context.scene.cycles
+    saved_type, saved_device = prefs.compute_device_type, cycles.device
+    saved_use = {(d.id, d.type): d.use for d in prefs.devices}
+    try:
+        yield
+    finally:
+        prefs.compute_device_type, cycles.device = saved_type, saved_device
+        if saved_use:
+            for device in prefs.devices:
+                device.use = saved_use.get((device.id, device.type), False)
+
+
+@contextmanager
+def cycles_device_type(device_type: str):
+    """Configure Cycles for this block and restore the previous device selection."""
+    with preserved_cycles_devices():
+        configure_cycles_devices(device_type)
+        yield
 
 
 def configure_cycles_performance(

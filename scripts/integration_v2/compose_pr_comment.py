@@ -162,6 +162,33 @@ def crash_section(index_root: Path | None) -> list[str]:
     return lines
 
 
+def usd_roundtrip_section(index_root: Path | None) -> list[str]:
+    if index_root is None:
+        return []
+    rows = sorted(
+        (r["psnr"], r["asset_dir"])
+        for report in index_root.glob("usd_roundtrip_*.json")
+        for r in json.loads(report.read_text())
+        if r["psnr"] is not None and not r["passed"]
+    )
+    if not rows:
+        return []
+
+    lines = [
+        f"<details><summary>USD round trip: {len(rows)} renders differ from their reference</summary>",
+        "",
+        "_Informational only — this does not fail the job._",
+        "",
+        "| asset | PSNR (dB) |",
+        "|---|---|",
+    ]
+    lines += [f"| {asset} | {psnr:.1f} |" for psnr, asset in rows[:MAX_CRASH_ROWS]]
+    if len(rows) > MAX_CRASH_ROWS:
+        lines.append(f"\n_…{len(rows) - MAX_CRASH_ROWS} more omitted_")
+    lines += ["", "</details>", ""]
+    return lines
+
+
 def _collapsible_section(summary_path: Path | None, title: str) -> list[str]:
     if summary_path is None or not summary_path.is_file():
         return []
@@ -213,6 +240,7 @@ def done_body(args: argparse.Namespace) -> list[str]:
         "",
     ]
     lines += crash_section(args.render_index)
+    lines += usd_roundtrip_section(args.render_index)
     lines += gating_section(load_json(args.gating_report))
     lines += _collapsible_section(args.pixel_summary, "Pixel diff vs baseline")
     lines += _collapsible_section(args.perf_summary, "Perf diff vs baseline")

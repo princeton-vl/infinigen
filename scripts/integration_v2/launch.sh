@@ -231,6 +231,12 @@ while IFS=$'\x1f' read -r sn cmd num_seeds; do
     done
 done <<< "$SCENE_CMDS"
 
+# USD ROUND TRIP (export, re-import, render and PSNR against the visual checks above)
+uv run --no-sync python scripts/integration_v2/usd_roundtrip.py run $OUTPUT_PATH \
+    --runner "${EXAMPLE_RUNNER_ARGS[*]}" --jobs ${PARALLEL_JOBS:-1} $MATERIAL_PARALLEL \
+    --slot $SLOT_INDEX $SLOT_COUNT --objects $OBJECTS --materials $MATERIALS \
+    --material_cmds "$MATERIAL_CMDS" --scene_cmds "$SCENE_CMDS"
+
 # ENVIRONMENTS VISUAL CHECK (each lighting/sky generator lights a demo monkey)
 for i in {0..5}; do
     echo "$ENVIRONMENTS" | xargs $XARGS "${RENDER_RUNNER_ARGS[@]}" {} material_monkey render_cycles \
