@@ -77,6 +77,8 @@ def classify_image(variant_key: str, filename: str) -> dict[str, str]:
         category = "exports"
     else:
         category = "distribution"
+    if variant_key.startswith("usdexport-"):
+        category = "usdexport"
 
     if filename.startswith("image_") or filename == "Image" or filename == "image":
         pass_type = "image"
@@ -695,6 +697,7 @@ SECTION_SPECS = [
     ("normals", "Normals", None, True, "visuals"),
     ("presets", "Presets", "preset", False, "presets"),
     ("exports", "Exports", "exports", True, "exports"),
+    ("usdexport", "USD export", None, True, "usdexport"),
 ]
 
 
@@ -704,6 +707,8 @@ def _image_section(img: dict) -> str:
         return "presets"
     if img.get("category") == "exports":
         return "exports"
+    if img.get("category") == "usdexport":
+        return "usdexport"
     if img.get("pass_type") == "surface-normal":
         return "normals"
     if img.get("pass_type") == "backfacing":

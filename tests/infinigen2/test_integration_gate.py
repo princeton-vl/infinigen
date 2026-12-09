@@ -268,3 +268,19 @@ def test_only_a_pending_comment_carries_the_reap_marker():
 
     assert compose_pr_comment.PENDING_MARKER in planned
     assert compose_pr_comment.PENDING_MARKER not in done
+
+
+def test_low_usd_round_trip_scores_are_listed_apart_from_crashes(tmp_path):
+    scores = [
+        {"asset_dir": "object-a-usdexport-cycles-0", "psnr": 19.8, "passed": False},
+        {"asset_dir": "object-b-usdexport-cycles-0", "psnr": 40.0, "passed": True},
+    ]
+    (tmp_path / "usd_roundtrip_0.json").write_text(json.dumps(scores))
+    args = _comment_args("1")
+    args.render_index = tmp_path
+
+    done = "\n".join(compose_pr_comment.done_body(args))
+
+    assert "| object-a-usdexport-cycles-0 | 19.8 |" in done
+    assert "object-b" not in done
+    assert "Crashes" not in done

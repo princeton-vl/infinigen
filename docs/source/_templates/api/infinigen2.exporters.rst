@@ -25,6 +25,23 @@ Data export
 
 .. autofunction:: infinigen2.exporters.rigidbody_point_tracks.save_point_tracks
 
+Scene export
+------------
+
+.. autofunction:: infinigen2.exporters.usd.export_usd
+
+.. autofunction:: infinigen2.exporters.usd.export_fbx
+
+.. autofunction:: infinigen2.exporters.usd.export_obj
+
+.. autofunction:: infinigen2.exporters.usd.import_usd
+
+.. autoclass:: infinigen2.exporters.usd.UsdImportResult
+   :members:
+
+.. autoclass:: infinigen2.exporters.usd.BakeSettings
+   :members:
+
 Ground-truth visualization
 --------------------------
 

@@ -108,9 +108,10 @@ sim_testing/
 MUJOCO_LOG.txt
 MUJOCO_LOG.TXT
 
-mjcf/
-urdf/
-usd/
+/mjcf/
+/urdf/
+/usd/
+tests/infinigen/sim/joint_tests/usd/
 
 # Auto-generated (at docs build time) infinigen2 API reference stubs
 docs/source/api/infinigen2*.rst

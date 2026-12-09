@@ -3,8 +3,10 @@
 
 # Authors: Alexander Raistrick
 
+import ctypes
 import logging
 import os
+import re
 import sys
 import threading
 from collections.abc import Iterator
@@ -22,8 +24,29 @@ CYCLES_ERROR_PATTERNS = (
 )
 
 
+# Cycles only prints device errors to stdout/stderr and returns a black image instead of raising.
+CYCLES_DEVICE_ERROR = re.compile(
+    r"out of (?:GPU |device )?memory|(?:CUDA|OptiX|HIP|Metal|oneAPI) error"
+    r"|Refer to the Cycles GPU rendering documentation",
+    re.IGNORECASE,
+)
+
+
 class CyclesShaderError(RuntimeError):
     pass
+
+
+class CyclesDeviceError(RuntimeError):
+    """Raised when Cycles hits a device error during a render or bake (producing a black image)."""
+
+
+def _flush_stdio() -> None:
+    sys.stdout.flush()
+    sys.stderr.flush()
+    try:
+        ctypes.CDLL(None).fflush(None)
+    except (OSError, TypeError, AttributeError):  # no C library handle (Windows)
+        pass
 
 
 def _pump_pipe(r: int, replay_fd: int | None, captured: bytearray) -> None:
@@ -35,8 +58,9 @@ def _pump_pipe(r: int, replay_fd: int | None, captured: bytearray) -> None:
 
 @contextmanager
 def detect_cycles_errors(replay: bool = True) -> Iterator[dict]:
-    sys.stdout.flush()
-    sys.stderr.flush()
+    """Context manager that captures Cycles stdout/stderr and raises CyclesDeviceError
+    or CyclesShaderError on logged errors."""
+    _flush_stdio()
 
     old1, old2 = os.dup(1), os.dup(2)
     r, w = os.pipe()
@@ -53,8 +77,7 @@ def detect_cycles_errors(replay: bool = True) -> Iterator[dict]:
         os.close(w)
         yield capture
     finally:
-        sys.stdout.flush()
-        sys.stderr.flush()
+        _flush_stdio()
         os.dup2(old1, 1)
         os.dup2(old2, 2)
         t.join(timeout=5)
@@ -63,10 +86,11 @@ def detect_cycles_errors(replay: bool = True) -> Iterator[dict]:
         os.close(r)
         capture["text"] = captured.decode(errors="replace")
 
-    text = capture["text"]
-    hits = [
-        ln for ln in text.splitlines() if any(p in ln for p in CYCLES_ERROR_PATTERNS)
-    ]
+    lines = capture["text"].splitlines()
+    device = [ln.strip() for ln in lines if CYCLES_DEVICE_ERROR.search(ln)]
+    if device:
+        raise CyclesDeviceError("\n".join(device))
+    hits = [ln for ln in lines if any(p in ln for p in CYCLES_ERROR_PATTERNS)]
     if hits:
         error = CyclesShaderError("\n".join(hits))
         context.raise_or_warn(context.globals.error_mode_cycles_shader, error, logger)

@@ -13,6 +13,7 @@ from infinigen2.exporters.render_error_check.check_frames_valid import (
     assert_frames_not_black,
 )
 from infinigen2.exporters.render_error_check.cycles_errors import (
+    CyclesDeviceError,
     CyclesShaderError,
     detect_cycles_errors,
 )
@@ -72,6 +73,7 @@ from infinigen2.exporters.render_error_check.uv_coords import (
 
 __all__ = [
     "AdaptiveSamplingError",
+    "CyclesDeviceError",
     "CyclesShaderError",
     "DegenerateGeometryError",
     "DisplacementCoordError",
