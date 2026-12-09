@@ -12,7 +12,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "examples/indoor_robotics"))
 
-import render  # noqa: E402
+import rtx_render  # noqa: E402
 from config import SimConfig  # noqa: E402
 from mjcf import export_mjcf  # noqa: E402
 from world import World, robot_base  # noqa: E402
@@ -146,7 +146,7 @@ def test_render_layer_composes_the_export_with_a_product_per_camera(export, tmp_
     robot = Usd.Stage.CreateNew(str(extra))
     UsdGeom.Xform.Define(robot, "/Robot/hand")
     robot.GetRootLayer().Save()
-    layer, products = render.compose(
+    layer, products = rtx_render.compose(
         export, ["camera_table_0"], layers=[extra], resolution=(64, 48)
     )
     layer.Export(str(tmp_path / "root.usda"))
@@ -159,14 +159,14 @@ def test_render_layer_composes_the_export_with_a_product_per_camera(export, tmp_
     ]
     assert tuple(product.GetAttribute("resolution").Get()) == (64, 48)
     with pytest.raises(KeyError, match="camera_table"):
-        render.compose(export, ["camera_table"])
+        rtx_render.compose(export, ["camera_table"])
 
 
 def test_tonemap_uses_a_fixed_exposure():
     hdr = np.zeros((2, 3, 4), np.float16)
     hdr[0, 0], hdr[0, 1], hdr[0, 2, 0] = 0.18, 0.36, np.nan
-    dim = render.tonemap(wp.array(hdr, dtype=wp.float16, device="cpu"), 1.0)
-    bright = render.tonemap(wp.array(hdr, dtype=wp.float16, device="cpu"), 2.0)
+    dim = rtx_render.tonemap(wp.array(hdr, dtype=wp.float16, device="cpu"), 1.0)
+    bright = rtx_render.tonemap(wp.array(hdr, dtype=wp.float16, device="cpu"), 2.0)
     assert dim.shape == (2, 3, 3) and dim.dtype == np.uint8
     assert (dim[1] == 0).all() and (dim[0, 2] == 0).all()
     assert 0 < dim[0, 0, 0] < dim[0, 1, 0] < 255

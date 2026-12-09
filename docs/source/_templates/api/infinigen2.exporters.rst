@@ -44,6 +44,9 @@ Scene export
 .. autoclass:: infinigen2.exporters.usd.BakeSettings
    :members:
 
+.. autoclass:: infinigen2.exporters.usd.PhysicalMaterial
+   :members:
+
 Ground-truth visualization
 --------------------------
 

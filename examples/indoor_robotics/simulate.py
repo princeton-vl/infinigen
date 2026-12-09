@@ -21,7 +21,7 @@ import warp as wp
 from config import SimConfig
 from panda import IK, Panda
 from pxr import Usd, UsdGeom, UsdPhysics
-from render import Renderer
+from rtx_render import Renderer
 from world import World, robot_base
 
 CLEAR = 0.006
