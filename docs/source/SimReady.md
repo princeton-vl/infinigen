@@ -75,7 +75,7 @@ Run from `examples/indoor_robotics`:
 ```python
 from config import SimConfig
 from mjcf import export_mjcf
-from render import Renderer
+from rtx_render import Renderer
 from world import World
 
 world = World("outputs/pp0", SimConfig(), nworld=16)  # SimConfig(cpu=True): MuJoCo on the CPU, one world
