@@ -12,14 +12,19 @@ import numpy as np
 import procfunc as pf
 import pytest
 import trimesh
-from pxr import Usd, UsdGeom, UsdShade
+from pxr import Usd, UsdGeom, UsdPhysics, UsdShade
 
 from infinigen2 import generate
-from infinigen2.exporters.usd import import_usd
+from infinigen2.exporters.usd import export_usd_physics, import_usd
 from infinigen2.exporters.usd.bake import PROP_PREFIX, BakeSettings
 from infinigen2.exporters.usd.export import (
     export_scene_to_file,
     export_usd,
+)
+from infinigen2.exporters.usd.physical_materials import (
+    PROP,
+    ROLE_PROP,
+    PhysicalMaterial,
 )
 from infinigen2.exporters.util.format import ExportType
 
@@ -685,6 +690,141 @@ def test_particles_are_instances_of_one_baked_mesh(tmp_path):
     depsgraph = bpy.context.evaluated_depsgraph_get()
     meshes = [i.object for i in depsgraph.object_instances if i.object.type == "MESH"]
     assert len(meshes) == 6 and len(bpy.data.meshes) == 1
+
+
+def _read_physics(layer: Path) -> dict:
+    stage = Usd.Stage.Open(str(layer))
+    out = {"scene": any(p.IsA(UsdPhysics.Scene) for p in stage.Traverse())}
+    xforms = UsdGeom.XformCache(0)
+    box = UsdGeom.BBoxCache(0, ["default", "guide"], useExtentsHint=False)
+    for prim in stage.GetDefaultPrim().GetChildren():
+        shapes = [
+            p.GetTypeName()
+            for p in Usd.PrimRange(prim, Usd.TraverseInstanceProxies())
+            if p.HasAPI(UsdPhysics.CollisionAPI)
+        ]
+        z = xforms.GetLocalToWorldTransform(prim).ExtractTranslation()[2]
+        r = box.ComputeWorldBound(prim).ComputeAlignedRange()
+        out[prim.GetName()] = [
+            prim.HasAPI(UsdPhysics.RigidBodyAPI),
+            sorted(set(shapes)),
+            z,
+            [list(r.GetMin()), list(r.GetMax())],
+        ]
+    return out
+
+
+@pytest.mark.slow
+def test_physics_gives_objects_bodies_and_everything_colliders(tmp_path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    building = []
+    for i, x in enumerate((0, 4)):
+        bpy.ops.mesh.primitive_plane_add(size=4, location=(x, 0, 0))
+        bpy.context.object.name = f"floor_0{i}"
+        building.append(bpy.context.object)
+    bpy.ops.mesh.primitive_plane_add(
+        size=2.5, location=(1.99, 0, 1.25), rotation=(0, -np.pi / 2, 0)
+    )
+    bpy.context.object.name = "wall"
+    building.append(bpy.context.object)
+    bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0.75))
+    table = bpy.context.object
+    table.name, table.scale = "table", (0.5, 0.3, 0.025)
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.5, minor_radius=0.03)
+    trim = bpy.context.object
+    trim.name = "trim"
+    for name, size, location in (
+        ("cup", 0.08, (0, 0, 0.815)),
+        ("towel_hook", 0.05, (1.5, 0, 1.5)),
+        ("floater", 0.05, (-1.5, 0, 2.0)),
+        ("sunk", 0.06, (0.3, 0, 0.795)),
+    ):
+        bpy.ops.mesh.primitive_cube_add(size=size, location=location)
+        bpy.context.object.name = name
+    results = export_usd(
+        export_file=tmp_path / "scene.usda",
+        environment=False,
+        physics=True,
+        static_objects=building,
+        no_collision_objects=[trim],
+        bake_settings=BakeSettings(texture_res=16),
+    )
+    assert not any(ROLE_PROP in obj for obj in [*building, trim])
+    scene = tmp_path / "scene.usda"
+    assert results[ExportType.MESH] == [scene]
+    assert sorted(tmp_path.glob("*.usd*")) == [scene]
+    bodies = _read_physics(scene)
+    assert bodies.pop("scene")
+    assert bodies["cup"][:2] == [True, ["Mesh"]]
+    assert bodies["cup"][2] == pytest.approx(0.815, abs=1e-4)
+    assert bodies["sunk"][2] == pytest.approx(0.806, abs=2e-3)
+    floor, wall = bodies["floor_00"], bodies["wall"]
+    assert floor[:2] == [False, ["Cube"]] and wall[:2] == [False, ["Cube"]]
+    assert floor[3][1][2] == pytest.approx(0, abs=1e-4)
+    assert floor[3][0][2] == pytest.approx(-0.1, abs=1e-4)
+    assert wall[3][0][0] == pytest.approx(1.99, abs=1e-4)
+    assert wall[3][1][0] == pytest.approx(2.09, abs=1e-4)
+    assert bodies["trim"][:2] == [False, []]
+    for name in ("table", "towel_hook", "floater"):
+        assert bodies[name][0] is False and bodies[name][1], name
+
+
+@pytest.mark.slow
+def test_physics_weighs_objects_by_the_physical_material_given(tmp_path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.mesh.primitive_plane_add(size=4)
+    floor = bpy.context.object
+    mats = {}
+    for name, x in (("metal", 0.0), ("plain", 0.5)):
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        bpy.ops.mesh.primitive_cube_add(size=0.1, location=(x, 0, 0.05))
+        bpy.context.object.name = name
+        bpy.context.object.data.materials.append(mat)
+        mats[name] = mat
+    metal = PhysicalMaterial(7850.0, 0.625, 0.5, 0.001)
+    export_usd_physics(
+        export_file=tmp_path / "scene.usda",
+        environment=False,
+        static_objects=[floor],
+        physical_material=lambda mat: metal if mat.name == "metal" else None,
+        bake_settings=BakeSettings(texture_res=16),
+    )
+    assert PROP not in mats["metal"]
+    stage = Usd.Stage.Open(str(tmp_path / "scene.usda"))
+    for name, density in (("metal", metal.density), ("plain", 1000.0)):
+        mass = UsdPhysics.MassAPI(stage.GetPrimAtPath(f"/World/{name}")).GetMassAttr()
+        assert mass.Get() == pytest.approx(density * 0.1**3, rel=1e-3)
+
+
+@pytest.mark.parametrize("instancing", [True, False])
+def test_collection_instances_keep_per_placement_roles(tmp_path, instancing):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    parts = bpy.data.collections.new("parts")
+    mesh = bpy.data.meshes.new("panel")
+    mesh.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
+    template = bpy.data.objects.new("panel", mesh)
+    template[ROLE_PROP] = "fixture"
+    parts.objects.link(template)
+    placed = []
+    for index, role in enumerate(("static", "object")):
+        instance = bpy.data.objects.new(f"assembly_{index}", None)
+        bpy.context.scene.collection.objects.link(instance)
+        instance.instance_type = "COLLECTION"
+        instance.instance_collection = parts
+        instance.location.x = index * 2
+        instance[ROLE_PROP] = role
+        placed.append(instance)
+    bpy.context.view_layer.update()
+    file = tmp_path / "placed.usda"
+    export_usd(placed, export_file=file, instancing=instancing, target="usd_general")
+    stage = Usd.Stage.Open(str(file))
+    roles = {
+        p.GetAttribute("userProperties:" + ROLE_PROP).Get()
+        for p in stage.GetDefaultPrim().GetChildren()
+        if p.GetAttribute("userProperties:" + ROLE_PROP)
+    }
+    assert roles == {"static", "object"}
 
 
 @pytest.mark.render_gpu

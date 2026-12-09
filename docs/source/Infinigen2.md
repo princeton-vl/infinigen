@@ -91,6 +91,8 @@ export_usd(output_folder="outputs/export")  # the whole scene
 export_usd(objects=[table, chair], output_folder="outputs/furniture", target="usd_general")
 ```
 
+`physics=True` also writes UsdPhysics colliders and rigid bodies. It needs the `physics` extra (`uv sync --extra physics`); see [Sim-ready scenes](SimReady.md).
+
 To reopen an exported USD in Blender with materials and lights restored, use `import_usd` instead of File > Import.
 
 ### Other examples

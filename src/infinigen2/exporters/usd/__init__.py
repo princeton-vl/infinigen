@@ -11,14 +11,18 @@ from infinigen2.exporters.usd.export import (
     export_fbx,
     export_obj,
     export_usd,
+    export_usd_physics,
     import_usd,
 )
+from infinigen2.exporters.usd.physical_materials import PhysicalMaterial
 
 __all__ = [
     "BakeSettings",
+    "PhysicalMaterial",
     "UsdImportResult",
     "export_fbx",
     "export_obj",
     "export_usd",
+    "export_usd_physics",
     "import_usd",
 ]

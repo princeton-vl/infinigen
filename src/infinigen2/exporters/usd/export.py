@@ -7,7 +7,8 @@
 import importlib.util
 import logging
 import math
-from contextlib import nullcontext
+from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import NamedTuple
 
@@ -16,6 +17,7 @@ import procfunc as pf
 
 from infinigen2.exporters.usd import bake, restore
 from infinigen2.exporters.usd.material_properties import SUN_SCALE_PROP
+from infinigen2.exporters.usd.physical_materials import ROLE_PROP, PhysicalMaterial
 from infinigen2.exporters.usd.scene_copy import (
     exportable,
     extra_copies,
@@ -41,6 +43,7 @@ __all__ = [
     "export_obj",
     "export_scene_to_file",
     "export_usd",
+    "export_usd_physics",
     "import_usd",
 ]
 
@@ -181,6 +184,7 @@ def export_scene_to_file(
     environment_res: int = 2048,
     instancing: bool = True,
     target: str = "rtx",
+    physical_material=None,
     **options,
 ) -> Path:
     """Export meshes (plus optional lights, cameras, and world) to export_file.
@@ -239,6 +243,7 @@ def export_scene_to_file(
             names,
             ray_primvars=kind == "usd",
             rtx=kind == "usd" and target == "rtx",
+            physical_material=physical_material,
         )
         if instancing:
             copies, placements = instance_shared_meshes(copies, instances)
@@ -287,6 +292,22 @@ def _export_file(output_folder, export_file, suffix: str) -> Path:
     return Path(output_folder) / f"scene.{suffix}"
 
 
+@contextmanager
+def _roles(**objects: list | None):
+    roles = {_item(o): role for role, group in objects.items() for o in group or []}
+    before = [o.get(ROLE_PROP) for o in roles]
+    for o, role in roles.items():
+        o[ROLE_PROP] = role
+    try:
+        yield
+    finally:
+        for o, role in zip(roles, before, strict=True):
+            if role is None:
+                del o[ROLE_PROP]
+            else:
+                o[ROLE_PROP] = role
+
+
 @pf.tracer.primitive
 def export_usd(
     objects: list[pf.MeshObject] | None = None,
@@ -298,6 +319,11 @@ def export_usd(
     environment_res: int = 2048,
     target: str = "rtx",
     instancing: bool = True,
+    physics: bool = False,
+    static_objects: list[pf.MeshObject] | None = None,
+    no_collision_objects: list[pf.MeshObject] | None = None,
+    physical_material: Callable[[bpy.types.Material], PhysicalMaterial | None]
+    | None = None,
     bake_settings: bake.BakeSettings | None = None,
     **usd_options,
 ) -> dict[ExportType, list[Path]]:
@@ -313,25 +339,55 @@ def export_usd(
         target: Target renderer, either "rtx" (NVIDIA RTX / OVRTX / Isaac Sim) or
             "usd_general" (standard UsdLux). import_usd reads either.
         instancing: write objects sharing a mesh as USD instances.
+        physics: author colliders, rigid bodies and a physics scene.
+        static_objects: objects treated as fixed building geometry.
+        no_collision_objects: objects that get no collider.
+        physical_material: callback mapping each Blender material to a
+            PhysicalMaterial (density, friction, thickness), or None to use
+            PhysicsConfig.material.
         bake_settings: texture size, samples and worker processes (BakeSettings).
         usd_options: passed to bpy.ops.wm.usd_export (export_animation=True, ...).
     """
     if environment is None or environment is True:
         environment = bpy.context.scene.world
     objects, lights, cameras = _whole_scene_or(objects, lights, cameras)
-    path = export_scene_to_file(
-        objects,
-        _export_file(output_folder, export_file, "usdc"),
-        lights=lights,
-        cameras=cameras,
-        environment=environment,
-        bake_settings=bake_settings,
-        environment_res=environment_res,
-        instancing=instancing,
-        target=target,
-        **usd_options,
-    )
+    file = _export_file(output_folder, export_file, "usdc")
+    if physics and file.suffix.lower() == ".usdz":
+        raise ValueError(f"physics=True cannot rewrite a .usdz package ({file})")
+    with _roles(static=static_objects, no_collision=no_collision_objects):
+        path = export_scene_to_file(
+            objects,
+            file,
+            lights=lights,
+            cameras=cameras,
+            environment=environment,
+            bake_settings=bake_settings,
+            environment_res=environment_res,
+            instancing=instancing,
+            target=target,
+            physical_material=physical_material,
+            **usd_options,
+        )
+    if physics:
+        from infinigen2.exporters.usd.physics import add_physics
+
+        add_physics(path)
     return {ExportType.MESH: [path]}
+
+
+@pf.tracer.primitive
+def export_usd_physics(
+    objects: list[pf.MeshObject] | None = None,
+    output_folder: Path | None = None,
+    lights: list | None = None,
+    cameras: list | None = None,
+    environment: pf.World | bool | None = None,
+    **kwargs,
+) -> dict[ExportType, list[Path]]:
+    """export_usd with physics=True, for `infinigen ... export_usd_physics`."""
+    return export_usd(
+        objects, output_folder, lights, cameras, environment, physics=True, **kwargs
+    )
 
 
 @pf.tracer.primitive

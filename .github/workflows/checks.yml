@@ -103,6 +103,29 @@ jobs:
             -k 'not skip_for_ci and not render_gpu' \
             -n 4 --durations=20
 
+  sim_unit_tests:
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.8.3"
+
+      - name: Install with physics dependencies
+        run: uv sync --locked --extra dev --extra physics
+
+      - name: Simulator unit tests
+        run: uv run --no-sync pytest --confcutdir=tests/indoor_robotics tests/indoor_robotics -q
+
   perf_default_path:
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
 

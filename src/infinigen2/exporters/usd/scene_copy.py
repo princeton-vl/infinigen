@@ -11,6 +11,7 @@ import bpy
 import numpy as np
 
 from infinigen2.exporters.render_cycles import preserved_cycles_devices
+from infinigen2.exporters.usd import physical_materials
 from infinigen2.exporters.usd.lights import bake_light_nodes
 from infinigen2.exporters.usd.material_properties import PORTAL_PROP
 from infinigen2.exporters.usd.nodetree import depends_on_object
@@ -306,10 +307,15 @@ def _instance_copies(
             name = f"{names.get(parent, parent.name)}_{src.original.name}"
         else:
             name = f"{names.get(parent, parent.name)}_instance"
+        prop = physical_materials.ROLE_PROP
+        role = parent.get(prop) if prop in parent else src.original.get(prop)
+        props = {} if role is None else {prop: role}
         if key in sources:
-            instances[sources[key]].append((name, inst.matrix_world.copy()))
+            instances[sources[key]].append((name, inst.matrix_world.copy(), props))
             continue
         copy = bpy.data.objects.new(name, shared[key])
+        for prop, val in props.items():
+            copy[prop] = val
         copy.matrix_world = inst.matrix_world.copy()
         collection.objects.link(copy)
         copies.append(copy)
